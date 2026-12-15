@@ -28,6 +28,9 @@ t3-profile usage
 # Show usage in a narrow SSH-friendly format
 t3-profile usage --compact
 
+# Show usage as JSON for agents and scripts
+t3-profile usage --json
+
 # Re-authenticate an existing profile
 t3-profile auth claude personal
 t3-profile auth codex work
@@ -50,6 +53,26 @@ t3-profile version
 
 Profile names must start with a lowercase letter. They may contain lowercase
 letters, numbers, underscores, and hyphens.
+
+## Agent skill
+
+The bundled skill teaches Claude Code and Codex to check usage, pick an account
+with room, and find out when a limit resets:
+
+```sh
+t3-profile install --skills agents
+```
+
+`install --skills` needs exactly one target:
+
+- `agents`: Claude Code and Codex. Installs the skill at
+  `~/.agents/skills/t3-profile`, which Codex reads, and links
+  `~/.claude/skills/t3-profile` to it for Claude Code.
+- `claude`: Claude Code only. Installs the skill at
+  `~/.claude/skills/t3-profile`.
+- `codex`: Codex only. Installs the skill at `~/.agents/skills/t3-profile`.
+
+Run it again after updating t3-profile to update the skill.
 
 ## Sharing
 
@@ -100,6 +123,7 @@ stays in place.
 --skip-auth    Add the profile without starting authentication
 --dry-run      Preview what sync would change
 --compact      Show usage without table headings or repeated profile fields
+--json         Show usage as JSON without prompting
 --yes          Accept the command's confirmations
 ```
 

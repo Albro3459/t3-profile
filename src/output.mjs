@@ -1,4 +1,5 @@
 import { VERSION } from "./version.mjs";
+import { skillTargetsHelp } from "./skill-install.mjs";
 import { formatResetTime } from "./usage.mjs";
 
 const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR);
@@ -25,10 +26,11 @@ Usage:
   t3-profile auth <claude|codex> <name>
   t3-profile run <claude|codex> <name> [-- provider arguments]
   t3-profile list
-  t3-profile usage [--compact] [--no-keychain-prompt]
+  t3-profile usage [--compact | --json] [--no-keychain-prompt]
   t3-profile sync [--dry-run] [--yes]
   t3-profile doctor [<claude|codex> <name>]
   t3-profile remove <claude|codex> <name> [--yes]
+  t3-profile install --skills <agents|claude|codex>
 
 Names must be lowercase and match ^[a-z][a-z0-9_-]{0,47}$.
 
@@ -38,6 +40,7 @@ Options:
   --skip-auth    Create the profile without starting provider authentication.
   --dry-run      Show the changes sync would make without writing them.
   --compact      Show usage without headings or repeated profile fields.
+  --json         Show usage as JSON for agents and scripts. Never prompts.
   --no-keychain-prompt
                  Keep locked Keychain profiles unavailable without prompting.
   --yes          For add, select standard sharing. For add, sync, or remove,
@@ -48,12 +51,14 @@ Options:
   version, --version, -v
                  Show the version.
 
+${skillTargetsHelp()}
+
 Confirmation behavior:
   add prompts after the creation/sharing summary and before mutation.
   mutating sync prompts after its deterministic plan and before mutation.
   remove asks for destructive consent before mutation.
   sync --dry-run and synchronized sync no-ops, read-only list, usage, and
-  doctor, and provider-only auth and run do not ask for
+  doctor, install --skills, and provider-only auth and run do not ask for
   confirmation. Declining any shown confirmation prevents mutation. Native
   provider CLIs may still prompt natively.`);
 }
@@ -179,14 +184,18 @@ export function printDoctor(results) {
   writeLine(`${passes} passed, ${warnings} warning${warnings === 1 ? "" : "s"}, ${errors} error${errors === 1 ? "" : "s"}.`);
 }
 
+function sortedProfiles(profiles) {
+  return profiles
+    .slice()
+    .sort((left, right) => `${left.provider}:${left.name}`.localeCompare(`${right.provider}:${right.name}`));
+}
+
 export function printList(profiles) {
   if (profiles.length === 0) {
     writeLine("No profiles configured.");
     return;
   }
-  const rows = profiles
-    .slice()
-    .sort((left, right) => `${left.provider}:${left.name}`.localeCompare(`${right.provider}:${right.name}`))
+  const rows = sortedProfiles(profiles)
     .map((profile) => ({
       values: [profile.provider, profile.name, profile.sharing, profile.profileHome],
     }));
@@ -212,6 +221,8 @@ function terminalWidth() {
     : Number.POSITIVE_INFINITY;
 }
 
+const WINDOW_NAMES = { five_hour: "5h", week: "7d" };
+
 function usageRows(usage, timezone = "UTC") {
   if (!usage || usage.status !== "available" || !Array.isArray(usage.windows) || usage.windows.length === 0) {
     return [{ interval: "", percent: null, reset: "unavailable" }];
@@ -221,7 +232,7 @@ function usageRows(usage, timezone = "UTC") {
   for (const id of ["five_hour", "week"]) {
     const window = byId.get(id);
     if (!window) continue;
-    const interval = id === "five_hour" ? "5h" : "7d";
+    const interval = WINDOW_NAMES[id];
     if (window.status === "inactive") {
       rows.push({ interval, percent: 0, reset: "not started" });
       continue;
@@ -238,14 +249,42 @@ function usageRows(usage, timezone = "UTC") {
   return rows.length > 0 ? rows : [{ interval: "", percent: null, reset: "unavailable" }];
 }
 
+function usageWindowJson(window, checkedAt) {
+  const name = WINDOW_NAMES[window.id];
+  if (window.status === "unavailable") {
+    return { window: name, status: "unavailable", usedPercent: null, usageLevel: null, resetsAt: null, resetsInSeconds: null };
+  }
+  return {
+    window: name,
+    status: window.status === "inactive" ? "not-started" : "active",
+    usedPercent: window.percent,
+    usageLevel: usageLevel(window.percent),
+    resetsAt: window.resetsAt?.toISOString() ?? null,
+    resetsInSeconds: window.resetsAt ? Math.max(0, Math.ceil((window.resetsAt - checkedAt) / 1_000)) : null,
+  };
+}
+
+export function printUsageJson(profiles, checkedAt) {
+  writeLine(JSON.stringify({
+    schemaVersion: "t3-profile.usage.v1",
+    checkedAt: checkedAt.toISOString(),
+    profiles: sortedProfiles(profiles).map(({ provider, name, instanceId, usage }) => ({
+      provider,
+      name,
+      instanceId,
+      status: usage.status,
+      reason: usage.reason ?? null,
+      windows: usage.windows.map((window) => usageWindowJson(window, checkedAt)),
+    })),
+  }, null, 2));
+}
+
 export function printUsage(profiles, { compact = false } = {}) {
   if (profiles.length === 0) {
     writeLine("No profiles configured.");
     return;
   }
-  const rows = profiles
-    .slice()
-    .sort((left, right) => `${left.provider}:${left.name}`.localeCompare(`${right.provider}:${right.name}`))
+  const rows = sortedProfiles(profiles)
     .map((profile) => ({
       values: [profile.provider, profile.name],
       usage: usageRows(profile.usage, profile.displayTimezone),
@@ -318,9 +357,14 @@ function paintPercent(percent, width) {
   return paintUsagePercent(percent, centerValue(String(percent), width));
 }
 
+const USAGE_LEVEL_COLORS = { low: "32", medium: "33", high: "31" };
+
+function usageLevel(percent) {
+  return percent <= 33 ? "low" : percent <= 66 ? "medium" : "high";
+}
+
 function paintUsagePercent(percent, value) {
-  const code = percent <= 33 ? "32" : percent <= 66 ? "33" : "31";
-  return paint(code, value);
+  return paint(USAGE_LEVEL_COLORS[usageLevel(percent)], value);
 }
 
 function printNarrowUsage(rows, intervalWidth, percentWidth, resetWidth) {

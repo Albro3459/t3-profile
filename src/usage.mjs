@@ -2,7 +2,7 @@ import { makeEnvironment } from "./providers.mjs";
 import { isSamePath, pathsFor, validateManagedProfileChain } from "./paths.mjs";
 import { inspectCodexUsage } from "./codex-usage.mjs";
 import { readClaudeKeychainItem, resolveLoginKeychain } from "./keychain.mjs";
-import { CLAUDE_RECOVERY_KEYCHAIN_LOCKED, createClaudeUsageAdapter } from "./usage-claude.mjs";
+import { CLAUDE_KEYCHAIN_LOCKED, createClaudeUsageAdapter } from "./usage-claude.mjs";
 
 export const USAGE_WINDOW_IDS = Object.freeze(["five_hour", "week"]);
 export const usageAdapters = {
@@ -21,7 +21,7 @@ export const usageAdapters = {
 
 // Adapters return { status, windows }, with reset values in epoch milliseconds;
 // inactive windows have a null reset and have not started yet.
-// A provider failure uses status "unavailable" and no windows; partial results
+// A provider failure uses status "unavailable", no windows, and an optional reason; partial results
 // can include labeled windows with status "unavailable".
 export function registerUsageAdapter(provider, adapter) {
   usageAdapters[provider] = adapter;
@@ -82,9 +82,7 @@ function normalizeResult(result) {
     ids.add(window.id);
   }
   if (result.status === "unavailable" && windows.length === 0) {
-    return result.recovery?.kind === CLAUDE_RECOVERY_KEYCHAIN_LOCKED
-      ? { status: "unavailable", windows: [], recovery: { kind: CLAUDE_RECOVERY_KEYCHAIN_LOCKED } }
-      : { status: "unavailable", windows: [] };
+    return { status: "unavailable", windows: [], reason: result.reason ?? null };
   }
   return { status: "available", windows };
 }
@@ -150,7 +148,7 @@ export async function collectUsageWithDiagnostics(profiles, managedRoot, timezon
   const keychainPath = await resolveLoginKeychain();
   const results = await collectUsageResults(profiles, managedRoot, timezone, keychainPath);
   const lockedProfiles = results
-    .map((result, index) => result?.recovery?.kind === CLAUDE_RECOVERY_KEYCHAIN_LOCKED ? index : null)
+    .map((result, index) => result?.reason === CLAUDE_KEYCHAIN_LOCKED ? index : null)
     .filter((index) => index !== null);
   return { results, keychainPath, lockedProfiles };
 }
@@ -159,7 +157,7 @@ export async function countLockedUsageProfiles(profiles, managedRoot, keychainPa
   if (process.platform !== "darwin" || typeof keychainPath !== "string") return 0;
   let count = 0;
   for (const profile of profiles) {
-    if (profile.usage?.recovery?.kind !== CLAUDE_RECOVERY_KEYCHAIN_LOCKED || profile.provider !== "claude") continue;
+    if (profile.usage?.reason !== CLAUDE_KEYCHAIN_LOCKED || profile.provider !== "claude") continue;
     try {
       const expected = pathsFor({
         provider: profile.provider,

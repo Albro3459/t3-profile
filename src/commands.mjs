@@ -76,7 +76,9 @@ import {
   printSynced,
   printSyncSummary,
   printUsage,
+  printUsageJson,
   writeError,
+  writeLine,
 } from "./output.mjs";
 import {
   collectUsage,
@@ -85,6 +87,7 @@ import {
   displayTimezone,
 } from "./usage.mjs";
 import { lockKeychain, unlockKeychain } from "./keychain.mjs";
+import { installSkill, SKILL_TARGETS, skillTargetsHelp } from "./skill-install.mjs";
 import { TESTED_PLATFORM, TESTED_PROVIDER_VERSIONS } from "./support.mjs";
 
 function requirePositional(command, values, expected) {
@@ -107,13 +110,22 @@ export function parseArguments(argv) {
   }
   if (command === "usage") {
     let compact = false;
+    let json = false;
     let noKeychainPrompt = false;
     for (const value of rest) {
       if (value === "--compact") compact = true;
+      else if (value === "--json") json = true;
       else if (value === "--no-keychain-prompt") noKeychainPrompt = true;
       else throw error(`Unknown option '${value}'.`, "Use 't3-profile help' for usage.");
     }
-    return { command, compact, noKeychainPrompt };
+    if (compact && json) throw error("--compact and --json cannot be combined.", "Choose one output format.");
+    return { command, compact, json, noKeychainPrompt };
+  }
+  if (command === "install") {
+    if (rest.length !== 2 || rest[0] !== "--skills" || !SKILL_TARGETS.includes(rest[1])) {
+      throw error(`Choose one target: t3-profile install --skills <agents|claude|codex>\n\n${skillTargetsHelp()}`);
+    }
+    return { command, target: rest[1] };
   }
   if (command === "doctor") {
     if (rest.length !== 0 && rest.length !== 2) {
@@ -806,8 +818,12 @@ async function listCommand() {
   })));
 }
 
-async function usageCommand({ compact = false, noKeychainPrompt = false } = {}) {
+async function usageCommand({ compact = false, json = false, noKeychainPrompt = false } = {}) {
   const firstPass = await profilesWithUsage({ withKeychainDiagnostics: true });
+  if (json) {
+    printUsageJson(firstPass.profiles, new Date());
+    return;
+  }
   const lockedCount = noKeychainPrompt || firstPass.lockedProfiles.length === 0
     ? 0
     : await countLockedUsageProfiles(firstPass.profiles, firstPass.managedRoot, firstPass.keychainPath);
@@ -869,6 +885,10 @@ async function usageCommand({ compact = false, noKeychainPrompt = false } = {}) 
     retrySignals.restore();
   }
   return exitCode || undefined;
+}
+
+async function installCommand({ target }) {
+  for (const action of await installSkill(target)) writeLine(action);
 }
 
 function installRetrySignalHandlers() {
@@ -1532,6 +1552,7 @@ export async function dispatch(options) {
   if (options.command === "run") return runCommand(options);
   if (options.command === "list") return listCommand();
   if (options.command === "usage") return usageCommand(options);
+  if (options.command === "install") return installCommand(options);
   if (options.command === "sync") return syncCommand(options);
   if (options.command === "doctor") return doctorCommand(options);
   if (options.command === "remove") return removeCommand(options);

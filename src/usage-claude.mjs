@@ -19,14 +19,11 @@ export const CLAUDE_USAGE_REFRESH_ARGUMENTS = Object.freeze([
   "--no-session-persistence",
 ]);
 
-export const CLAUDE_RECOVERY_KEYCHAIN_LOCKED = "keychain-locked";
+export const CLAUDE_KEYCHAIN_LOCKED = "keychain-locked";
+export const CLAUDE_RATE_LIMITED = "rate-limited";
 
-function unavailable(recovery) {
-  const result = { status: "unavailable", windows: [] };
-  if (recovery === CLAUDE_RECOVERY_KEYCHAIN_LOCKED) {
-    result.recovery = { kind: CLAUDE_RECOVERY_KEYCHAIN_LOCKED };
-  }
-  return result;
+function unavailable(reason = null) {
+  return { status: "unavailable", windows: [], reason };
 }
 
 function isObject(value) {
@@ -149,6 +146,7 @@ async function fetchUsageResponse(accessToken, fetchImpl = globalThis.fetch) {
       },
       signal: controller.signal,
     });
+    if (response?.status === 429) return { kind: CLAUDE_RATE_LIMITED };
     if (!response?.ok) {
       return { kind: response?.status === 401 ? "unauthorized" : "unavailable" };
     }
@@ -192,11 +190,12 @@ export async function claudeUsageAdapter({
     const credentials = await readAccessToken(canonicalProfileHome, { environment, inspect, platform, keychainPath });
     if (!credentials.token) {
       return unavailable(keychainPath && credentials.keychainState === "locked"
-        ? CLAUDE_RECOVERY_KEYCHAIN_LOCKED
+        ? CLAUDE_KEYCHAIN_LOCKED
         : undefined);
     }
     const firstAttempt = await fetchUsageResponse(credentials.token, fetchImpl);
     if (firstAttempt.kind === "available") return parseClaudeUsageResponse(firstAttempt.response);
+    if (firstAttempt.kind === CLAUDE_RATE_LIMITED) return unavailable(CLAUDE_RATE_LIMITED);
     if (firstAttempt.kind !== "unauthorized") return unavailable();
 
     // Claude owns refresh-token rotation and storage locking; let it refresh
@@ -210,7 +209,7 @@ export async function claudeUsageAdapter({
         platform,
       });
       return unavailable(credentials.source === "file" && keychainPath && keychain.state === "locked"
-        ? CLAUDE_RECOVERY_KEYCHAIN_LOCKED
+        ? CLAUDE_KEYCHAIN_LOCKED
         : undefined);
     }
     const refreshedCredentials = await readAccessToken(canonicalProfileHome, { environment, inspect, platform, keychainPath });
@@ -224,13 +223,12 @@ export async function claudeUsageAdapter({
         platform,
       });
       return unavailable(credentials.source === "file" && keychainPath && keychain.state === "locked"
-        ? CLAUDE_RECOVERY_KEYCHAIN_LOCKED
+        ? CLAUDE_KEYCHAIN_LOCKED
         : undefined);
     }
     const secondAttempt = await fetchUsageResponse(refreshedToken, fetchImpl);
-    return secondAttempt.kind === "available"
-      ? parseClaudeUsageResponse(secondAttempt.response)
-      : unavailable();
+    if (secondAttempt.kind === "available") return parseClaudeUsageResponse(secondAttempt.response);
+    return unavailable(secondAttempt.kind === CLAUDE_RATE_LIMITED ? CLAUDE_RATE_LIMITED : undefined);
   } catch {
     return unavailable();
   }
