@@ -12,8 +12,8 @@ export const usageAdapters = {
       profileHome: canonicalProfileHome,
       environment,
     });
-    const hasAvailableWindow = result?.windows?.some((window) => window?.status === "available");
-    return hasAvailableWindow
+    const hasReadableWindow = result?.windows?.some((window) => window?.status !== "unavailable");
+    return hasReadableWindow
       ? { status: "available", windows: result.windows }
       : { status: "unavailable", windows: [] };
   },
