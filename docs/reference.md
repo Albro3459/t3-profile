@@ -269,14 +269,20 @@ codex   ~/.agents/skills/t3-profile
 ```
 
 Each target removes t3-profile from the skill folders it doesn't use, including
-the old Codex location `~/.codex/skills/t3-profile`. Reinstalling replaces the
-installed skill without a backup.
+`~/.codex/skills/t3-profile`. Reinstalling replaces the installed skill without a
+backup.
 
 `CLAUDE_CONFIG_DIR` and `CODEX_HOME` select other Claude Code and Codex folders.
-Standard Claude profiles share the primary `skills/` folder, so one install
-covers them. Run the install with `CLAUDE_CONFIG_DIR` set to an isolated
-profile's home to add the skill there. t3-profile doesn't create those homes, so
-`claude` fails and `agents` skips the link until Claude Code is set up.
+t3-profile doesn't create those homes, so `claude` fails and `agents` skips the
+link until Claude Code is set up.
+
+Claude profiles that link the primary `skills/` folder need no extra install.
+For an isolated profile, or one without that link, use the `agents` target so
+the shared copy stays in place:
+
+```sh
+CLAUDE_CONFIG_DIR=~/.t3-profile/profiles/claude/private t3-profile install --skills agents
+```
 
 ## Storage
 

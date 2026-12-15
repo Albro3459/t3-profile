@@ -50,15 +50,17 @@ t3-profile usage --json
 - Codex lists only the windows the account has, so `5h` can be missing.
 - Accounts that weren't added through t3-profile aren't listed.
 
-For a short summary to show the user, run `t3-profile usage --compact --no-keychain-prompt`.
+Write any summary for the user from this result instead of running `usage` again.
 
 ## Pick an account
 
 1. Keep the provider and model the user asked for. Switch providers only when they allow it.
-2. Skip accounts whose check is unavailable or that have any window at 100.
+2. Skip accounts that are unavailable, or that have any window unavailable or at 100.
 3. Compare accounts by their highest `usedPercent`, since either window can stop the work. Prefer the lowest.
 4. When accounts are close, prefer the one whose fuller window resets sooner.
-5. Spread parallel work across accounts, and check again before each new batch.
+5. Spread parallel work across accounts. Check again before a new batch if the last result is over five minutes old.
+
+If checks failed for every account, stay on the current one and tell the user why. If every account is at a limit, see [Wait for a reset](#wait-for-a-reset).
 
 Then send the work to that account:
 
@@ -72,15 +74,15 @@ t3-profile run codex work -- exec "Summarize the open TODOs"
 
 ## Wait for a reset
 
-Read `resetsAt` for the window at 100, or the later one if both are. Schedule a single wake-up just after it with whatever scheduler you have, then check once to confirm before resuming. If you can't schedule one, tell the user the reset time and stop.
+An account is usable again at `resetsAt` for its window at 100, or the later one if both are. With several limited accounts, wait for whichever is usable first. Schedule a single wake-up just after it with whatever scheduler you have, then check once to confirm before resuming. If you can't schedule one, tell the user the reset time and stop.
 
-Don't poll. Claude rate limits its usage endpoint, so reuse a result for at least five minutes. Codex checks are rarely limited.
+Don't poll. Claude rate limits its usage endpoint, so reuse a result for at least five minutes. Every check also queries Claude, even if you only need Codex.
 
 ## When a check is unavailable
 
 - `reason: "rate-limited"`: Claude limited the usage check itself. Wait at least five minutes before checking again.
 - `reason: "keychain-locked"`: ask the user to run `t3-profile usage` in their own terminal, which offers to unlock the Keychain for that one check. For `--json` to work, they need to unlock the login Keychain themselves. Never ask for their password.
-- `reason: null`: run `t3-profile doctor <provider> <name>`, which is read-only, and report what it finds.
+- `reason: null`: the check needs network access, so rule out a sandbox first. Then run `t3-profile doctor <provider> <name>`, which is read-only, and report what it finds.
 
 ## Leave account setup to the user
 

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -44,7 +45,7 @@ async function copyTree(source, destination) {
 
 export async function installSkill(target) {
   const claudeHome = claudeHomePath();
-  const claudeHomeExists = await lstatOrNull(claudeHome) !== null;
+  const claudeHomeExists = existsSync(claudeHome);
   if (target === "claude" && !claudeHomeExists) {
     throw error(
       `Claude Code home not found at ${claudeHome}.`,

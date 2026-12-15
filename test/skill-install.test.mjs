@@ -3,15 +3,18 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cliPath = path.join(packageRoot, "bin", "t3-profile.mjs");
 const bundledSkillMd = fs.readFileSync(path.join(packageRoot, "skills", "t3-profile", "SKILL.md"), "utf8");
 
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "t3-profile-skill-install-"));
+after(() => fs.rmSync(tempRoot, { recursive: true }));
+
 const makeHome = ({ claude = true, codex = true } = {}) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "t3-profile-skill-install-"));
+  const home = fs.mkdtempSync(path.join(tempRoot, "home-"));
   if (claude) fs.mkdirSync(path.join(home, ".claude"));
   if (codex) fs.mkdirSync(path.join(home, ".codex"));
   return home;
