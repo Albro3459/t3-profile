@@ -160,6 +160,21 @@ test("an unused Codex account is available with windows that have not started", 
   ]);
 });
 
+test("a Codex account without a 5h window lists only 7d", () => {
+  const home = makeHome();
+  const reset = new Date("2099-01-01T00:00:00.000Z");
+  addCodex(home, "work", {
+    primary: { usedPercent: 34, windowDurationMins: 10080, resetsAt: reset.getTime() / 1000 },
+    secondary: null,
+  });
+
+  const { profiles } = usageJson(home);
+
+  assert.deepEqual(profiles[0].windows.map(({ window, usedPercent, usageLevel }) => [window, usedPercent, usageLevel]), [
+    ["7d", 34, "medium"],
+  ]);
+});
+
 test("usage rejects --json with --compact", () => {
   const result = run(makeHome(), ["usage", "--json", "--compact"]);
   assert.equal(result.status, 1);

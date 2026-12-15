@@ -60,7 +60,7 @@ Write any summary for the user from this result instead of running `usage` again
 4. When accounts are close, prefer the one whose fuller window resets sooner.
 5. Spread parallel work across accounts. Check again before a new batch if the last result is older than the limits in [How often to check](#how-often-to-check).
 
-If checks failed for every account, stay on the current one and tell the user why. If every account is at a limit, see [Wait for a reset](#wait-for-a-reset).
+If no account the user allows is left, tell them which checks failed and which accounts are at a limit. [Wait for a reset](#wait-for-a-reset) if any are at a limit. If every check failed, stay on the current account.
 
 Then send the work to that account:
 

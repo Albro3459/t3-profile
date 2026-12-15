@@ -203,6 +203,9 @@ test("a missing Claude Code or Codex home is never created", () => {
     assert.notEqual(claude.status, 0);
     assert.match(claude.stderr, /Claude Code home not found/);
   }
+  fs.symlinkSync(missingConfig, claudeHome);
+  assert.notEqual(run(home, ["install", "--skills", "claude"]).status, 0);
+  fs.unlinkSync(claudeHome);
   // A failed claude install leaves the shared copy in place
   assertCopy(skills.shared);
 
