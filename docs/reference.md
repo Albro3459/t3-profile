@@ -7,10 +7,11 @@ t3-profile add <claude|codex> <name> [--home <path>] [--isolated] [--skip-auth] 
 t3-profile auth <claude|codex> <name>
 t3-profile run <claude|codex> <name> [-- provider arguments]
 t3-profile list
-t3-profile usage [--compact] [--no-keychain-prompt]
+t3-profile usage [--compact | --json] [--no-keychain-prompt]
 t3-profile sync [--dry-run] [--yes]
 t3-profile doctor [<claude|codex> <name>]
 t3-profile remove <claude|codex> <name> [--yes]
+t3-profile install --skills <agents|claude|codex>
 ```
 
 Run `t3-profile help` for built-in help. `--help` and `-h` are aliases.
@@ -27,8 +28,8 @@ Names must match `^[a-z][a-z0-9_-]{0,47}$`. Windows reserved names such as
 destructive consent. Passing `--yes` accepts those confirmations
 non-interactively. Validation and drift checks still run.
 
-`sync --dry-run`, a sync with no changes, `list`, `usage`, `doctor`, `auth`, and
-`run` do not ask for confirmation. `usage` may still ask to unlock a
+`sync --dry-run`, a sync with no changes, `list`, `usage`, `doctor`, `auth`,
+`run`, and `install --skills` do not ask for confirmation. `usage` may still ask to unlock a
 locked macOS Keychain; see [List and usage](#list-and-usage).
 
 T3 Code does not need to be stopped or restarted. It reads `settings.json` while
@@ -148,8 +149,8 @@ The first usage pass is noninteractive. If unavailable profiles have matching
 Claude credentials in a locked macOS Keychain, an interactive terminal asks
 whether to temporarily unlock it, retries all providers and profiles, and
 locks that Keychain again afterward on a best-effort basis. Declining,
-cancelling, piping, CI, and `usage --no-keychain-prompt` preserve the
-unavailable results. Codex Keychain recovery is not implemented or tested;
+cancelling, piping, CI, `usage --no-keychain-prompt`, and `usage --json`
+preserve the unavailable results. Codex Keychain recovery is not implemented or tested;
 its credential backend is configurable, so the orchestration remains provider-neutral.
 
 Claude authentication writes to the macOS Keychain whenever the login Keychain
@@ -173,6 +174,48 @@ Claude usage comes from Anthropic's OAuth usage endpoint. See
 [Claude usage response schema](claude-usage-schema.md) for the supported fields.
 
 See the [tested support matrix](support.md) for verified versions and platforms.
+
+### JSON usage
+
+`usage --json` prints the same usage for agents and scripts. It cannot be
+combined with `--compact`.
+
+```json
+{
+  "schemaVersion": "t3-profile.usage.v1",
+  "checkedAt": "2026-12-15T15:57:29.227Z",
+  "profiles": [
+    {
+      "provider": "codex",
+      "name": "work",
+      "instanceId": "codex_work",
+      "status": "available",
+      "reason": null,
+      "windows": [
+        {
+          "window": "5h",
+          "status": "active",
+          "usedPercent": 51,
+          "usageLevel": "medium",
+          "resetsAt": "2026-12-15T18:00:08.000Z",
+          "resetsInSeconds": 7359
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `instanceId` is the profile's T3 provider instance ID.
+- A profile's `status` is `available` or `unavailable`. `reason` is
+  `keychain-locked`, `rate-limited` when Claude limits the usage check, or
+  `null`. An unavailable profile keeps exit status `0`.
+- `window` is `5h` or `7d`. Its `status` is `active`, `not-started`, or
+  `unavailable`.
+- `usedPercent` is the share already used for both providers.
+- `usageLevel` is `low`, `medium`, or `high`, matching the green, yellow, and red
+  ranges above.
+- Values that don't apply are `null`.
 
 ## Sync
 
@@ -213,6 +256,33 @@ t3-profile remove codex work
 Removal does not run the provider's logout flow or revoke tokens. Credentials
 may remain in macOS Keychain or another provider credential store. The primary
 source home and unmanaged T3 instances are never removed.
+
+## Agent skill
+
+`install --skills` copies the bundled skill to the folders the chosen agents
+read:
+
+```text
+agents  ~/.agents/skills/t3-profile, linked from ~/.claude/skills/t3-profile
+claude  ~/.claude/skills/t3-profile
+codex   ~/.agents/skills/t3-profile
+```
+
+Each target removes t3-profile from the skill folders it doesn't use, including
+`~/.codex/skills/t3-profile`. Reinstalling replaces the installed skill without a
+backup.
+
+`CLAUDE_CONFIG_DIR` and `CODEX_HOME` select other Claude Code and Codex folders.
+t3-profile doesn't create those homes, so `claude` fails and `agents` skips the
+link until Claude Code is set up.
+
+Claude profiles that link the primary `skills/` folder need no extra install.
+For an isolated profile, or one without that link, use the `agents` target so
+the shared copy stays in place:
+
+```sh
+CLAUDE_CONFIG_DIR=~/.t3-profile/profiles/claude/private t3-profile install --skills agents
+```
 
 ## Storage
 

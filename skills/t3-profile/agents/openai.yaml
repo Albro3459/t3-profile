@@ -1,0 +1,4 @@
+interface:
+  display_name: "T3 Profile"
+  short_description: "Check Claude and Codex subscription usage and pick an account with room"
+  default_prompt: "Use t3-profile to check usage and reset times for my Claude and Codex accounts, then pick the one with the most room for the work."
