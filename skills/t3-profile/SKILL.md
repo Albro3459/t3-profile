@@ -58,7 +58,7 @@ Write any summary for the user from this result instead of running `usage` again
 2. Skip accounts that are unavailable, or that have any window unavailable or at 100.
 3. Compare accounts by their highest `usedPercent`, since either window can stop the work. Prefer the lowest.
 4. When accounts are close, prefer the one whose fuller window resets sooner.
-5. Spread parallel work across accounts. Check again before a new batch if the last result is over a minute old.
+5. Spread parallel work across accounts. Check again before a new batch if the last result is older than the limits in [How often to check](#how-often-to-check).
 
 If checks failed for every account, stay on the current one and tell the user why. If every account is at a limit, see [Wait for a reset](#wait-for-a-reset).
 
@@ -78,14 +78,14 @@ An account is usable again at `resetsAt` for its window at 100, or the later one
 
 ## How often to check
 
-- **Codex:** usage comes from the local `codex app-server`, and checking it is very unlikely to hit a rate limit.
-- **Claude:** usage comes from an Anthropic endpoint that can rate limit you. Don't spam it.
+- **Codex:** usage comes from the local `codex app-server`, and checking it is very unlikely to hit a rate limit. Check at most once or twice a minute.
+- **Claude:** usage comes from an Anthropic endpoint that can rate limit you. Wait at least five minutes between checks.
 
-`usage` checks every account at once, so if any Claude account is listed, run it at most once a minute and reuse the last result in between.
+`usage` checks every account at once, so if any Claude account is listed, follow the five-minute wait and reuse the last result in between.
 
 ## When a check is unavailable
 
-- `reason: "rate-limited"`: Claude limited the usage check itself. The account may still have usage left. Wait at least a minute before checking again, and longer if it repeats.
+- `reason: "rate-limited"`: Claude limited the usage check itself. The account may still have usage left. Wait at least five minutes before checking again, and longer if it repeats.
 - `reason: "keychain-locked"`: ask the user to run `t3-profile usage` in their own terminal, which offers to unlock the Keychain for that one check. For `--json` to work, they need to unlock the login Keychain themselves. Never ask for their password.
 - `reason: null`: the check needs network access, so rule out a sandbox first. Then run `t3-profile doctor <provider> <name>`, which is read-only, and report what it finds.
 
